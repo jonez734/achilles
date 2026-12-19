@@ -2,24 +2,41 @@
 require_once("config.php");
 require_once("zoid6.php");
 require_once("engine.php");
+require_once("section_templates.php");
 
-$smarty = \bbsengine6\getsmarty();
+header('Content-Type: text/html; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
 
-$name = $_GET['name'] ?? '';
-// Security: allow only alphanumeric, underscores, and hyphens
-$name = preg_replace('/[^a-zA-Z0-9_-]/', '', $name); 
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
+    header('Allow: GET');
+    http_response_code(405);
+    echo 'Method Not Allowed.';
+    exit;
+}
 
-$templatePath = "sections/{$name}.tmpl";
+$name = $_GET['name'] ?? null;
+$templatePath = achilles_resolve_section_template($name);
 
-
-// Check if the file exists within the smarty template directory
-if (empty($name) || !$smarty->templateExists($templatePath)) 
-{
+if ($templatePath === null) {
     http_response_code(404);
     echo "Section content not found.";
     exit;
 }
 
-// Render only the partial template, not the whole page
-$smarty->display($templatePath);
+try {
+    $smarty = \bbsengine6\getsmarty();
+    if (!$smarty->templateExists($templatePath)) {
+        http_response_code(404);
+        echo "Section content not found.";
+        exit;
+    }
+
+    // Fetch first so a template error cannot leave partial HTML in the body.
+    echo $smarty->fetch($templatePath);
+} catch (\Throwable $e) {
+    \bbsengine6\util\logentry('section.php: section rendering failed (' . get_class($e) . ')');
+    http_response_code(500);
+    echo "Unable to load section content.";
+}
 ?>
